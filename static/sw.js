@@ -1,6 +1,6 @@
 // Nimmt Push-Nachrichten an und hält die App auch ohne Netz startbar.
 const CACHE = "haltmich";
-const SHELL = ["/", "/style.css", "/app.js", "/art.js", "/vendor/qrcode.js", "/vendor/gabarito.woff2", "/icons/icon.svg"];
+const SHELL = ["/", "/style.css", "/app.js", "/art.js", "/alive.js", "/vendor/qrcode.js", "/vendor/gabarito.woff2", "/icons/icon.svg"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));

@@ -43,8 +43,14 @@ export function face(level = 0) {
     svg("path", { d: "M84 40c5 7 7 10 7 13a7 7 0 0 1-14 0c0-3 2-6 7-13Z" }));
   const eyes = svg("g", { class: "eyes", fill: "currentColor" },
     svg("circle", { cx: 36, cy: 44, r: 4.6 }), svg("circle", { cx: 64, cy: 44, r: 4.6 }));
+  // Augen wandern weiter als der Mund: so wirkt ein Blick zur Seite wie ein gedrehter Kopf
+  const near = svg("g", {}, eyes, brows), far = svg("g", {}, cheeks, mouth, tears);
   const el = svg("svg", { viewBox: "0 0 100 100", class: "face", "aria-hidden": "true" },
-    svg("circle", { ...ink, cx: 50, cy: 50, r: 45 }), cheeks, eyes, brows, mouth, tears);
+    svg("circle", { ...ink, cx: 50, cy: 50, r: 45 }), far, near);
+  el.look = (x, y) => { // je -1 bis 1
+    near.setAttribute("transform", `translate(${(x * 9).toFixed(2)} ${(y * 7).toFixed(2)})`);
+    far.setAttribute("transform", `translate(${(x * 5).toFixed(2)} ${(y * 4).toFixed(2)})`);
+  };
   el.set = x => {
     const v = Math.min(Math.max(x, 0), 4);
     const n = k => lerp(F[k], v);
@@ -103,7 +109,7 @@ export const icon = name => svg("svg", {
 }, svg("path", { d: ICONS[name] }));
 
 // Feder: zieht einen Wert weich zum Ziel. Ohne Bewegung, wenn das Gerät das so will.
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
+export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export function spring(value, paint) {
   let x = value, v = 0, target = value, raf = 0, last = 0;
   const step = t => {
@@ -113,9 +119,9 @@ export function spring(value, paint) {
     x += v * dt;
     if (Math.abs(target - x) < 0.002 && Math.abs(v) < 0.01) { x = target; v = 0; raf = 0; }
     else raf = requestAnimationFrame(step);
-    paint(x);
+    paint(x, v);
   };
-  paint(x);
+  paint(x, 0);
   return {
     get value() { return x; },
     to(t) {
@@ -123,6 +129,6 @@ export function spring(value, paint) {
       if (calm.matches || document.hidden) return this.jump(t);
       if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
     },
-    jump(t) { cancelAnimationFrame(raf); raf = 0; x = target = t; v = 0; paint(x); },
+    jump(t) { cancelAnimationFrame(raf); raf = 0; x = target = t; v = 0; paint(x, 0); },
   };
 }

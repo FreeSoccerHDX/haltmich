@@ -110,6 +110,10 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
   transition: filter .6s, opacity .6s;
 }
 .tile .flood { position: absolute; inset: 0; z-index: -1; }
+.tile .flood canvas { display: block; width: 100%; height: 100%; }
+.tile.empty .flood canvas { display: none; }
+.word { display: inline-block; white-space: nowrap; }
+.word span { display: inline-block; }
 .tile .scale { font-weight: 700; font-size: .95rem; }
 .tile .face { position: absolute; top: .7rem; right: .8rem; width: 4.1rem; }
 .tile .phrase { font-size: 1.25rem; line-height: 1.08; font-weight: 800; text-wrap: balance; }
@@ -182,13 +186,19 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
   content: ""; position: absolute; top: -.5rem; left: 50%; width: 1.5rem; height: .9rem; translate: -50%;
   border-radius: .35rem .35rem 0 0; background: #000; box-shadow: inset 0 1px 0 #ffffff40;
 }
+.lens .body { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.charge { /* Licht in der Nut, läuft mit dem Zeiger */
+  position: absolute; inset: .48rem .4rem auto; height: .28rem; border-radius: 1rem; background: var(--c);
+  transform-origin: 0 50%; transition: opacity .3s;
+}
+.track.unset .charge { opacity: 0; }
 .lens i {
   position: absolute; inset: 0 -.35rem; border-radius: 1rem; border: .32rem solid #000; background: var(--c);
   box-shadow: 0 8px 14px -4px #000b, inset 0 2px 5px #0004;
 }
 .lens .face { position: relative; width: 3.3rem; }
 .track.unset .lens { opacity: 0; }
-.tray.stale .fields, .tray.stale .lens { filter: saturate(.35); }
+.tray.stale .fields, .tray.stale .lens, .tray.stale .charge { filter: saturate(.35); }
 .hint { color: var(--soft); margin: 0 0 1rem; }
 
 /* ---------- Hinweisfläche ---------- */
@@ -247,9 +257,15 @@ dialog {
   box-shadow: 0 -20px 50px -10px #000;
   scrollbar-color: var(--line) transparent;
 }
-dialog[open] { animation: rise .45s var(--out); }
-dialog::backdrop { background: #08090acc; }
-@keyframes rise { from { transform: translateY(5rem); } }
+dialog { transform: translateY(100%); transition: transform .34s cubic-bezier(.5, 0, .8, .3), overlay .34s allow-discrete, display .34s allow-discrete; }
+dialog:not([open]) { position: fixed; inset: 0; z-index: 10; pointer-events: none; } /* sonst springt es beim Schließen, wo es kein overlay gibt */
+dialog[open] { transform: none; transition: transform .55s var(--out), overlay .55s allow-discrete, display .55s allow-discrete; }
+dialog::backdrop { background: #08090a00; transition: background-color .34s, overlay .34s allow-discrete, display .34s allow-discrete; }
+dialog[open]::backdrop { background: #08090acc; }
+@starting-style {
+  dialog[open] { transform: translateY(100%); }
+  dialog[open]::backdrop { background: #08090a00; }
+}
 .sheet-top {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
   padding: 1rem 1rem .6rem 1.25rem; background: #1b1d21;
@@ -298,6 +314,39 @@ details summary { cursor: pointer; min-height: 2.75rem; display: flex; align-ite
   background: var(--label); color: var(--ink); font-weight: 700; box-shadow: 0 12px 28px -6px #000;
   animation: land .5s var(--out);
 }
+
+/* ---------- Auftritt ---------- */
+@keyframes arrive { from { transform: translateY(2.2rem) scale(.9); filter: blur(6px); } }
+@keyframes pop { 0% { transform: scale(.4) rotate(-14deg); } 55% { transform: scale(1.08) rotate(4deg); } 100% { transform: none; } }
+.enter :is(.tile, .react button, .tray, .person.small), .unfold :is(.tile, .react button) { animation: arrive .75s var(--out) backwards; }
+:is(.enter, .unfold) :is(.tile, .react button):nth-child(2) { animation-delay: .06s; }
+:is(.enter, .unfold) :is(.tile, .react button):nth-child(3) { animation-delay: .12s; }
+:is(.enter, .unfold) :is(.tile, .react button):nth-child(4) { animation-delay: .18s; }
+.enter .tray { animation-delay: .22s; }
+.enter .tray ~ .tray { animation-delay: .28s; }
+.enter .tray ~ .tray ~ .tray { animation-delay: .34s; }
+.enter .tray ~ .tray ~ .tray ~ .tray { animation-delay: .4s; }
+.logo { animation: pop .8s var(--out); }
+.avatars label:has(:checked) .avatar { animation: pop .5s var(--out); }
+.cam::after {
+  content: ""; position: absolute; left: 8%; right: 8%; top: 50%; height: 3px; border-radius: 3px; background: var(--go);
+  animation: sweep 2.2s ease-in-out infinite alternate;
+}
+@keyframes sweep { from { transform: translateY(-7rem); } to { transform: translateY(7rem); } }
+
+/* ---------- Szenen und Funken ---------- */
+.fx, .scene { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; }
+.fx { z-index: 21; background: none; pointer-events: none; }
+.scene {
+  z-index: 20; display: grid; align-content: center; justify-items: center; text-align: center;
+  background: #0d0e10eb; color: var(--text);
+}
+.set { position: relative; width: 7rem; height: 7rem; margin-bottom: 2.4rem; }
+.set > div { position: absolute; inset: 0; }
+.set > .thing { display: grid; place-items: center; inset: 1.4rem; border-radius: 50%; background: var(--label); color: var(--ink); }
+.thing .icon { width: 2.4rem; height: 2.4rem; }
+.scene .title { font-size: 2.1rem; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; padding: 0 1rem; }
+.scene .sub { font-size: 1.15rem; color: var(--soft); margin-top: .4rem; }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }

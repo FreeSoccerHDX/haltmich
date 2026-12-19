@@ -1,4 +1,5 @@
-import { AVATAR_COUNT, COLORS, avatar, face, icon, mix, spring, svg } from "./art.js";
+import { AVATAR_COUNT, COLORS, avatar, calm, face, icon, mix, spring, svg } from "./art.js";
+import { burst, comet, forget, grow, hop, jolt, ring, say, scene, skin, watch } from "./alive.js";
 
 // Gleiche Texte wie in app/main.py
 const SCALES = {
@@ -144,10 +145,12 @@ function qr(text) {
   const q = window.qrcode(0, "M");
   q.addData(text); q.make();
   const n = q.getModuleCount();
-  let d = "";
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+  const rings = Array(16).fill(""); // nach Abstand zur Mitte, damit er von dort aus wachsen kann
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (q.isDark(y, x)) rings[Math.min(15, Math.floor(Math.hypot(x - n / 2, y - n / 2) / n * 22))] += `M${x + 4} ${y + 4}h1v1h-1z`;
+  }
   return svg("svg", { viewBox: `0 0 ${n + 8} ${n + 8}`, role: "img", "aria-label": "QR-Code", "shape-rendering": "crispEdges" },
-    svg("path", { d, fill: "#20262e" }));
+    ...grow(rings));
 }
 /** Code als QR und Text, mit Ablaufzeit. Gibt das Element und stop() zurück. */
 function ticket({ code, url, expires }, long) {
@@ -197,7 +200,7 @@ async function scan(box, kind) {
 // ---------- Blätter ----------
 function sheet(title, ...content) {
   const body = h("div", { class: "sheet" }, ...content);
-  const d = h("dialog", { "aria-label": title, onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close(); } },
+  const d = h("dialog", { "aria-label": title, onclose: () => setTimeout(() => d.remove(), 400), onclick: e => { if (e.target === d) d.close(); } },
     h("div", { class: "sheet-top" }, h("h2", {}, title), round("close", "Schließen", () => d.close())), body);
   document.body.append(d);
   d.showModal();
@@ -243,7 +246,7 @@ function screen(view, ...content) {
   app.replaceChildren(h("main", { class: "start" }, ...content));
   scrollTo(0, 0);
 }
-const logo = () => h("img", { src: "/icons/icon.svg", alt: "", width: 120, height: 120 });
+const logo = () => h("img", { class: "logo", src: "/icons/icon.svg", alt: "", width: 120, height: 120 });
 const step = (ico, text) => h("li", {}, h("span", { class: "round" }, icon(ico)), h("span", {}, text));
 
 function showInstall() {
@@ -319,12 +322,21 @@ class Slider {
     this.phrase = h("span");
     this.face = face(0);
     this.knob = h("i");
-    this.lens = h("div", { class: "lens" }, this.knob, this.face);
+    this.body = h("div", { class: "body" }, this.knob, this.face);
+    this.lens = h("div", { class: "lens" }, this.body);
+    this.charge = h("div", { class: "charge" });
     this.track = h("div", { class: "track unset", role: "slider", tabindex: "0", "aria-label": `${name}?`, "aria-valuemin": "0", "aria-valuemax": "4" },
-      h("div", { class: "fields" }, COLORS.map((c, i) => h("div", { class: "field", style: `background:${c}` }, face(i)))), this.lens);
+      h("div", { class: "fields" }, COLORS.map((c, i) => h("div", { class: "field", style: `background:${c}` }, watch(face(i))))), this.charge, this.lens);
     this.el = h("div", { class: "tray" }, h("div", { class: "strip" }, h("b", {}, `${name}?`), this.phrase), this.track);
-    this.spring = spring(0, x => {
+    this.spring = spring(0, (x, v) => {
       this.lens.style.transform = `translateX(${x * 100}%)`;
+      // Tempo dehnt den Zeiger und lässt das Gesicht nachhängen
+      const s = Math.min(0.2, Math.abs(v) * 0.014);
+      this.body.style.transform = `scale(${1 + s},${1 - s * 0.7})`;
+      this.face.style.rotate = `${Math.max(-16, Math.min(16, -v * 1.3))}deg`;
+      this.face.look(Math.max(-1, Math.min(1, v * 0.09)), 0);
+      this.charge.style.transform = `scaleX(${Math.max(0, (x + 0.5) / 5)})`;
+      this.charge.style.setProperty("--c", mix(x));
       this.knob.style.setProperty("--c", mix(x));
       this.face.set(x);
     });
@@ -373,7 +385,7 @@ class Slider {
     this.shown = v;
     this.track.classList.remove("unset");
     this.el.classList.remove("stale");
-    this.phrase.textContent = this.labels[v];
+    say(this.phrase, this.labels[v]);
     this.track.setAttribute("aria-valuenow", v);
     this.track.setAttribute("aria-valuetext", this.labels[v]);
   }
@@ -383,10 +395,19 @@ class Slider {
     this.spring.to(v);
     this.value = v;
     setMine(this.key, v);
+    this.land(v);
+  }
+  /** Einrasten: Funken in der Farbe der Stufe, ganz oben bebt die Leiste. */
+  land(v) {
+    lastLens = this.lens;
+    const r = this.track.getBoundingClientRect(), x = r.left + r.width * (v + 0.5) / 5, y = r.top + r.height * 0.6, top = v === 4;
+    ring(x, y, COLORS[v], top ? 130 : 46, 30);
+    burst(x, y, [COLORS[v], "#fff0d9"], top ? 30 : 12, top ? 460 : 240);
+    if (top) { jolt(this.el); buzz([20, 40, 30]); }
   }
   update(s) {
     if (this.dragging()) return;
-    if (!s) { this.phrase.textContent = "noch offen"; this.track.setAttribute("aria-valuetext", "noch offen"); return; }
+    if (!s) { say(this.phrase, "noch offen", false); this.track.setAttribute("aria-valuetext", "noch offen"); return; }
     if (s.v !== this.value) {
       const first = this.value === null;
       this.value = s.v;
@@ -400,6 +421,7 @@ class Slider {
 
 // Eigene Änderungen sofort zeigen, gesammelt senden, bei Funkloch nachholen
 const dirty = {};
+let lastLens = null;
 let sendTimer, sending = false;
 function setMine(key, v) {
   const at = Math.floor(serverNow());
@@ -417,6 +439,11 @@ async function sendMine() {
   try {
     await api("PUT", "/state", { values });
     for (const k in values) if (dirty[k] === values[k]) delete dirty[k];
+    if (lastLens?.isConnected) { // Angekommen: ein Lichtpunkt läuft zu allen, die es jetzt sehen
+      const color = COLORS[Object.values(values).at(-1)];
+      for (const a of ui.people.querySelectorAll(".who .avatar")) comet(lastLens, a, color);
+    }
+    lastLens = null;
     sending = false;
     if (Object.keys(dirty).length) sendMine();
   } catch (e) {
@@ -432,11 +459,13 @@ class Tile {
   constructor(key) {
     const [name, labels] = SCALES[key];
     this.labels = labels; this.value = null;
-    this.face = face(0);
-    this.flood = h("div", { class: "flood" });
+    this.face = watch(face(0), true);
+    this.skin = skin(key);
+    this.flood = h("div", { class: "flood" }, this.skin?.el);
     this.phrase = h("div", { class: "phrase" });
     this.old = h("div", { class: "old" });
-    this.el = h("div", { class: "tile empty" }, this.flood, this.face, h("div", { class: "scale" }, name), h("div", {}, this.phrase, this.old));
+    const poke = e => { const r = this.el.getBoundingClientRect(); this.skin?.touch(e.clientX - r.left, e.clientY - r.top); };
+    this.el = h("div", { class: "tile empty", onpointerdown: poke }, this.flood, this.face, h("div", { class: "scale" }, name), h("div", {}, this.phrase, this.old));
     this.spring = spring(1, x => this.face.set(x));
   }
   update(s) {
@@ -444,10 +473,15 @@ class Tile {
     this.el.classList.toggle("stale", !!s && isStale(s.at));
     this.el.classList.toggle("hot", s?.v === 4 && !isStale(s.at));
     this.old.textContent = s && isStale(s.at) ? ago(s.at) : "";
-    this.phrase.textContent = s ? this.labels[s.v] : "noch offen";
-    if (!s || s.v === this.value) return;
-    const live = this.value !== null && this.el.isConnected && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (live) { // neue Farbe läuft vom Gesicht aus über die Kachel
+    if (this.skin) this.skin.frozen = !s || isStale(s.at); // alte Werte stehen still
+    const live = this.value !== null && this.el.isConnected && !calm.matches;
+    say(this.phrase, s ? this.labels[s.v] : "noch offen", live);
+    if (!s || s.v === this.value) return false;
+    if (this.skin) {
+      this.flood.style.background = COLORS[s.v];
+      this.skin.set(s.v, live);
+      live ? this.spring.to(s.v) : this.spring.jump(s.v);
+    } else if (live) { // neue Farbe läuft vom Gesicht aus über die Kachel
       const wave = this.flood.cloneNode();
       wave.style.background = COLORS[s.v];
       this.flood.after(wave);
@@ -459,6 +493,7 @@ class Tile {
       this.spring.jump(s.v);
     }
     this.value = s.v;
+    return live;
   }
 }
 
@@ -482,7 +517,8 @@ class PersonView {
         const b = h("button", {
           type: "button", "aria-label": `${long}, Reaktion senden`, onclick: () => attempt(async () => {
             await api("POST", "/reaction", { to: this.id, kind });
-            buzz(20); b.classList.add("sent"); label.textContent = "Gesendet";
+            buzz(20); scene(kind, data.me.avatar, this.avatar, long, `an ${this.name.textContent}`);
+            b.classList.add("sent"); label.textContent = "Gesendet";
             setTimeout(() => { b.classList.remove("sent"); label.textContent = short; }, 1800);
           }, b),
         }, icon(kind), label);
@@ -501,11 +537,12 @@ class PersonView {
       this.el.classList.toggle("small", small);
       const inner = [this.pic, h("div", {}, this.name, this.when)];
       this.head = small
-        ? h("button", { type: "button", class: "who", onclick: () => { this.open = !this.open; this.fold(); } }, inner, icon("down"))
+        ? h("button", { type: "button", class: "who", onclick: () => { this.open = !this.open; this.el.classList.add("unfold"); this.fold(); } }, inner, icon("down"))
         : h("div", { class: "who" }, inner);
       this.el.replaceChildren(this.head, this.mini, this.full);
     }
-    for (const k in this.tiles) this.tiles[k].update(p.state[k]);
+    const changed = Object.keys(this.tiles).filter(k => this.tiles[k].update(p.state[k]));
+    if (changed.length) hop(this.pic.firstChild);
     this.mini.replaceChildren(cells(p.state));
     this.fold();
   }
@@ -531,6 +568,8 @@ function buildMain() {
     }, e.currentTarget)),
   };
   app.dataset.view = "main";
+  app.classList.add("enter");
+  setTimeout(() => app.classList.remove("enter"), 1400);
   app.replaceChildren(
     h("header", { class: "top" }, h("h1", {}, "Halt mich"),
       round("connect", "Verbinden", () => openConnect()), round("settings", "Einstellungen", openSettings)),
@@ -586,12 +625,18 @@ function render() {
   const known = new Set([...ui.got.children].map(x => x.dataset.id));
   const now = new Set(data.reactions.map(r => String(r.id)));
   for (const x of [...ui.got.children]) if (!now.has(x.dataset.id)) x.remove();
+  let latest = null;
   for (const r of [...data.reactions].reverse()) {
     if (known.has(String(r.id))) continue;
     const el = h("div", { class: "got", "data-id": String(r.id) }, avatar(r.avatar),
       h("p", {}, h("strong", {}, REACTIONS[r.kind][0]), `${r.name}, ${ago(r.at)}`),
       round("close", "Ausblenden", () => { el.remove(); attempt(() => api("DELETE", `/reaction/${r.id}`)); }));
     ui.got.prepend(el);
+    latest = r;
+  }
+  if (latest && latest.id > Number(store.get("szene"))) { // jede Reaktion spielt nur einmal
+    store.set("szene", String(latest.id));
+    scene(latest.kind, latest.avatar, me.avatar, REACTIONS[latest.kind][0], `von ${latest.name}`);
   }
 
   for (const k in ui.sliders) ui.sliders[k].update(me.state[k]);
@@ -614,7 +659,9 @@ function refresh() {
       if (fresh?.length) {
         document.querySelector("dialog[data-connect]")?.close();
         buzz([30, 60, 30]);
-        toast(`Verbunden mit ${fresh.map(p => p.name).join(", ")}`);
+        const names = fresh.map(p => p.name).join(", ");
+        toast(`Verbunden mit ${names}`);
+        scene("verbunden", d.me.avatar, fresh[0].avatar, "Verbunden", `mit ${names}`);
       }
     } while (again);
   })().finally(() => { refreshing = null; });
@@ -795,7 +842,7 @@ async function boot() {
     history.replaceState(null, "", "/");
     if (link.kind === "v") store.set("einladung", link.code);
   }
-  data = ui = null; views.clear();
+  data = ui = null; views.clear(); forget();
   try {
     await refresh();
   } catch (e) {
