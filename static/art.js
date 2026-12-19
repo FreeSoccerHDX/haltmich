@@ -85,6 +85,7 @@ const ICONS = {
   history: "M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4M12 8v4.5l3 1.8",
   scan: "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16",
   share: "M12 15V3.5M8 7l4-3.7L16 7M6 11H5v9h14v-9h-1",
+  download: "M12 4v11M8 11.5l4 4 4-4M5 20h14",
   addhome: "M5 4h14v16H5ZM12 8.5v7M8.5 12h7",
   copy: "M9 9h11v11H9ZM5 15H4V4h11v1",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0",

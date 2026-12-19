@@ -120,6 +120,26 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast("Kopiert"); }
   catch { toast("Kopieren klappt hier nicht. Markier den Text und kopier ihn von Hand."); }
 }
+/** Speichert Text als Datei. Auf iOS über das Teilen-Menü („In Dateien sichern“), weil Downloads in Home-Bildschirm-Apps dort unzuverlässig sind. */
+async function saveFile(name, text) {
+  const file = new File([text], name, { type: "text/plain" });
+  if (isIOS && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+function saveKey(code, name) {
+  const who = name.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const text = ["Halt mich: Schlüssel" + (name ? ` von ${name}` : ""), "", code, "",
+    `So holst du dein Profil auf ein neues Handy: ${location.origin} öffnen, „Ich hab schon ein Profil“ antippen, Schlüssel eingeben.`,
+    "Gib den Schlüssel nicht weiter. Wer ihn hat, kann dein Profil öffnen.",
+    `Erstellt am ${new Date().toLocaleDateString("de-DE")}`, ""].join("\r\n");
+  return saveFile(["Halt-mich-Schlüssel", who].filter(Boolean).join("-") + ".txt", text);
+}
 function qr(text) {
   const q = window.qrcode(0, "M");
   q.addData(text); q.make();
@@ -256,25 +276,25 @@ function showCreate() {
         if (!name.value.trim()) { name.focus(); return toast("Wie heißt du?"); }
         attempt(async () => {
           const r = await api("POST", "/person", { name: name.value, avatar: pick, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Berlin" });
-          showRecovery(r.recovery);
+          showRecovery(r.recovery, name.value.trim());
         }, submit);
       },
     }, name, avatarPicker(pick, i => { pick = i; }), submit),
     btn("Ich hab schon ein Profil", () => showRestore(), "quiet"));
 }
 
-function recoveryBox(code) {
+function recoveryBox(code, name) {
   return [
     h("div", { class: "ticket" }, h("output", { class: "long" }, code), h("p", {}, "Damit holst du dein Profil auf ein neues Handy.")),
     h("div", { class: "row" },
       btn("Kopieren", () => copy(code), "wide", "copy"),
-      btn("Sichern", () => share("Halt mich", `Mein Halt-mich-Schlüssel: ${code}`), "wide", "share")),
+      btn("Sichern", () => saveKey(code, name), "wide", "download")),
   ];
 }
-function showRecovery(code) {
+function showRecovery(code, name) {
   screen("recovery", h("h1", {}, "Dein Schlüssel"),
     h("p", { class: "strong" }, "Es gibt kein Passwort. Heb diesen Code gut auf, zum Beispiel in deinen Notizen. Nur du solltest ihn kennen."),
-    ...recoveryBox(code),
+    ...recoveryBox(code, name),
     btn("Hab ich gesichert", () => boot(), "main wide"));
 }
 
@@ -749,7 +769,7 @@ function openSettings() {
     btn("QR-Code zeigen", e => attempt(async () => { move.replaceChildren(ticket(await api("POST", "/transfer"), true)); }, e.currentTarget), "wide", "scan"),
     btn("Neuen Schlüssel erstellen", e => attempt(async () => {
       const r = await api("POST", "/recovery");
-      move.replaceChildren(...recoveryBox(r.recovery), h("p", {}, "Dein alter Schlüssel gilt ab jetzt nicht mehr."));
+      move.replaceChildren(...recoveryBox(r.recovery, data.me.name), h("p", {}, "Dein alter Schlüssel gilt ab jetzt nicht mehr."));
     }, e.currentTarget), "wide"), move,
     h("ul", { class: "list" }, devices),
     h("h3", {}, "Profil löschen"), h("p", {}, "Löscht dich, deinen Verlauf und alle Verbindungen. Das lässt sich nicht rückgängig machen."),
