@@ -1,0 +1,15 @@
+services:
+  haltmich:
+    build: .
+    container_name: haltmich
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8123}:8000"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL in .env eintragen, siehe .env.example}
+      INVITE_MINUTES: ${INVITE_MINUTES:-10}
+    volumes:
+      - data:/data
+
+volumes:
+  data:

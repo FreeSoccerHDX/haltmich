@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Halt mich",
+  "short_name": "Halt mich",
+  "description": "Zeig, was du gerade brauchst: hungrig, ärgerlich, einsam, müde.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141517",
+  "theme_color": "#141517",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
