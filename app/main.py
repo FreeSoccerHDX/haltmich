@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -39,6 +39,9 @@ ORANGE = 3
 QUIET = 20            # Sekunden Ruhe, bevor die anderen benachrichtigt werden
 QUIET_MAX = 120       # spätestens dann geht die Nachricht raus
 ARRIVAL_DELAY = 15 * 60
+STALE = 12 * 3600     # so lange gilt ein Eintrag, wie in static/app.js
+HOLD_SECONDS = 10     # so lange gilt ein Halten ohne neues Lebenszeichen
+HOLD_PUSH_GAP = 600   # höchstens so oft eine Nachricht, dass jemand einen hält
 REMIND_WINDOW = 10    # Minuten, in denen eine verpasste Erinnerung noch nachgeholt wird
 MAX_MEMBERS = 20
 COOKIE = "haltmich"
@@ -79,6 +82,15 @@ def device_label(ua: str) -> str:
     return "Gerät"
 
 
+def static_version() -> str:
+    """Ändert sich mit jeder Datei der Oberfläche. Offene Apps merken daran, dass sie neu laden müssen."""
+    h = hashlib.sha256()
+    for f in sorted(STATIC.rglob("*")):
+        if f.is_file():
+            h.update(f.relative_to(STATIC).as_posix().encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:12]
+
+
 def due_day(local: datetime, hhmm: str) -> str | None:
     """Tag der Erinnerung, falls sie innerhalb von REMIND_WINDOW fällig war."""
     h, m = map(int, hhmm.split(":"))
@@ -107,24 +119,34 @@ class Limiter:
 
 
 class Hub:
-    """Sagt offenen Apps, dass sie neu laden sollen."""
+    """Sagt offenen Apps, dass sie neu laden sollen, oder schickt ihnen ein Ereignis."""
 
     def __init__(self):
-        self.loop, self.queues = None, defaultdict(set)
+        self.loop, self.queues = None, defaultdict(dict)
 
-    def notify(self, person_ids):
+    def notify(self, person_ids, message: str = "data: neu\n\n"):
         if self.loop and not self.loop.is_closed():
-            self.loop.call_soon_threadsafe(self._put, set(person_ids))
+            self.loop.call_soon_threadsafe(self._put, set(person_ids), message)
 
-    def _put(self, ids):
+    def _put(self, ids, message):
         for pid in ids:
-            for q in self.queues.get(pid, ()):
-                if q.empty():
-                    q.put_nowait(1)
+            for q in self.queues.get(pid, {}).values():
+                q.pop(message, None)  # gleiche Nachricht nur einmal, dafür an letzter Stelle
+                q[message] = True
+                q.ready.set()
+
+
+class Outbox(dict):
+    """Noch nicht gesendete Nachrichten einer offenen App, in Reihenfolge."""
+
+    def __init__(self):
+        super().__init__()
+        self.ready = asyncio.Event()
 
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=24)]
 Level = Annotated[int, Field(strict=True, ge=0, le=4)]
+Wish = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
 HHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
@@ -155,6 +177,11 @@ class ReactionIn(BaseModel):
     kind: Literal["unterwegs", "snack", "umarmung", "anruf"]
 
 
+class HoldIn(BaseModel):
+    to: str
+    on: bool
+
+
 class Keys(BaseModel):
     p256dh: str = Field(max_length=200)
     auth: str = Field(max_length=100)
@@ -174,6 +201,7 @@ class SettingsIn(BaseModel):
     remind_times: list[HHMM] | None = Field(None, max_length=6)
     tz: str | None = Field(None, max_length=64)
     arrival: bool | None = None
+    wishes: dict[Literal["H", "A", "L", "T"], Wish] | None = None
 
 
 def create_app(data_dir: str | None = None, public_url: str | None = None, ticker: bool = True) -> FastAPI:
@@ -188,6 +216,11 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
     hub = Hub()
     code_fail, code_fail_all = Limiter(10, 600), Limiter(300, 600)
     signup, per_minute = Limiter(20, 3600), Limiter(10, 60)
+    hold_rate = Limiter(60, 60)
+    holds: dict[str, tuple[str, int]] = {}  # wer hält gerade wen, bis wann
+    hold_pushed: dict[tuple[str, str], int] = defaultdict(int)
+    version = static_version()
+    page = (STATIC / "index.html").read_text("utf-8").replace("__VERSION__", version)
 
     # ---------- Hilfen ----------
     def ip(req: Request) -> str:
@@ -215,6 +248,18 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
     def state_of(pid: str) -> dict:
         return {r["scale"]: {"v": r["value"], "at": r["at"]}
                 for r in db.all("SELECT * FROM state WHERE person_id=?", pid)}
+
+    def wishes_of(pid: str) -> dict:
+        return {r["scale"]: r["text"] for r in db.all("SELECT scale, text FROM wish WHERE person_id=?", pid)}
+
+    def wishes_now(pid: str, state: dict) -> dict:
+        """Was der Person gerade hilft: nur für Skalen, die aktuell ab Orange stehen."""
+        return {k: text for k, text in wishes_of(pid).items()
+                if k in state and state[k]["v"] >= ORANGE and state[k]["at"] > now() - STALE}
+
+    def is_holding(a: str, b: str) -> bool:
+        to, until = holds.get(a, ("", 0))
+        return to == b and until > now()
 
     def set_cookie(res: Response, token: str):
         res.set_cookie(COOKIE, token, max_age=COOKIE_AGE, httponly=True, samesite="lax",
@@ -253,6 +298,9 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
             if day := due_day(local, hhmm):
                 mark_reminded(pid, day, hhmm)
 
+    def hold_event(pid: str, on: bool) -> str:
+        return f"event: hold\ndata: {json.dumps({'from': pid, 'on': on})}\n\n"
+
     Me = Annotated[Any, Depends(auth)]
 
     # ---------- Zeitgesteuertes ----------
@@ -264,7 +312,10 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
             return
         db.run("INSERT INTO history(person_id, at, vals) VALUES(?,?,?)", pid, now(), json.dumps(cur))
         name = name_of(pid)
-        text = "\n".join(f"{SCALES[k][0]}: {SCALES[k][1][cur[k]]}" for k in changed)
+        wishes = wishes_of(pid)
+        text = "\n".join(
+            f"{SCALES[k][0]}: {SCALES[k][1][cur[k]]}"
+            + (f"\nHilft: {wishes[k]}" if cur[k] >= ORANGE and k in wishes else "") for k in changed)
         for other in peers(pid):
             p = db.one("SELECT push_level, push_private FROM person WHERE id=?", other)
             if p["push_level"] == "none" or (
@@ -416,6 +467,12 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
                     db.run("UPDATE person SET arrival_token=? WHERE id=?",
                            secrets.token_urlsafe(18) if on else None, pid)
                     db.run("DELETE FROM arrival WHERE person_id=?", pid)
+            for k, text in ch.pop("wishes", {}).items():
+                if text:
+                    db.run("INSERT INTO wish VALUES(?,?,?) ON CONFLICT(person_id, scale) "
+                           "DO UPDATE SET text=excluded.text", pid, k, text)
+                else:
+                    db.run("DELETE FROM wish WHERE person_id=? AND scale=?", pid, k)
             for col, val in ch.items():  # Spaltennamen kommen nur aus SettingsIn
                 db.run(f"UPDATE person SET {col}=? WHERE id=?", val, pid)
             if {"remind_times", "remind_on", "tz"} & ch.keys():
@@ -440,12 +497,15 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
             people = {}
             for o in peers(pid):
                 r = db.one("SELECT id, name, avatar FROM person WHERE id=?", o)
-                people[o] = {**dict(r), "state": state_of(o)}
+                state = state_of(o)
+                people[o] = {**dict(r), "state": state, "wishes": wishes_now(o, state)}
             return {
                 "now": now(),
+                "version": version,
                 "vapid": pusher.public_key,
                 "me": {
                     "id": pid, "name": p["name"], "avatar": p["avatar"], "state": state_of(pid),
+                    "wishes": wishes_of(pid),
                     "push_level": p["push_level"], "push_private": bool(p["push_private"]),
                     "remind_on": bool(p["remind_on"]),
                     "remind_times": [x for x in p["remind_times"].split(",") if x],
@@ -456,6 +516,7 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
                 "devices": [dict(r) for r in db.all(
                     "SELECT id, label, seen FROM device WHERE person_id=? ORDER BY seen DESC", pid)],
                 "groups": groups, "people": people,
+                "held_by": [o for o in people if is_holding(o, pid)],
                 "reactions": [dict(r) for r in db.all(
                     "SELECT r.id, r.at, r.kind, r.from_id, p.name, p.avatar FROM reaction r "
                     "JOIN person p ON p.id=r.from_id WHERE r.to_id=? ORDER BY r.at DESC LIMIT 5", pid)],
@@ -464,20 +525,24 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
     @app.get("/api/events")
     async def events(req: Request):
         me = await asyncio.to_thread(auth, req)
-        pid, q = me["person_id"], asyncio.Queue()
+        pid, q = me["person_id"], Outbox()
 
         async def stream():
-            hub.queues[pid].add(q)
+            hub.queues[pid][id(q)] = q
             try:
                 yield "retry: 3000\n\n"
                 while True:
                     try:
-                        await asyncio.wait_for(q.get(), 25)
-                        yield "data: neu\n\n"
+                        await asyncio.wait_for(q.ready.wait(), 25)
                     except asyncio.TimeoutError:
                         yield ": da\n\n"
+                        continue
+                    q.ready.clear()
+                    messages = "".join(q)
+                    q.clear()
+                    yield messages
             finally:
-                hub.queues[pid].discard(q)
+                hub.queues[pid].pop(id(q), None)
                 if not hub.queues[pid]:
                     hub.queues.pop(pid, None)
 
@@ -603,6 +668,34 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
         db.run("DELETE FROM reaction WHERE id=? AND to_id=?", rid, me["person_id"])
         return {"ok": True}
 
+    # ---------- Halten ----------
+    @app.put("/api/hold")
+    def hold(body: HoldIn, me: Me):
+        """Solange jemand den Finger auf der Figur lässt, kommt das alle paar Sekunden."""
+        pid, to, t = me["person_id"], body.to, now()
+        if to not in peers(pid):
+            raise HTTPException(404, "Ihr seid nicht mehr verbunden.")
+        if body.on:
+            if hold_rate.full(pid):
+                raise HTTPException(429, "Kurz durchatmen, dann geht es weiter.")
+            hold_rate.hit(pid)
+            before, _ = holds.get(pid, ("", 0))
+            if before and before != to:
+                hub.notify([before], hold_event(pid, False))
+            holds[pid] = (to, t + HOLD_SECONDS)
+            if not is_holding(to, pid) and not hold_pushed[pid, to] > t - HOLD_PUSH_GAP:
+                hold_pushed[pid, to] = t
+                name = name_of(pid)
+                if db.one("SELECT push_private FROM person WHERE id=?", to)[0]:
+                    pusher.send(to, "Halt mich", f"{name} denkt an dich", f"hold-{pid}")
+                else:
+                    pusher.send(to, name, "Hält dich gerade. Halt zurück!", f"hold-{pid}")
+        elif holds.get(pid, ("", 0))[0] == to:
+            holds.pop(pid, None)
+        hub.notify([to], hold_event(pid, body.on))
+        # Genaue Uhrzeit, damit es auf beiden Handys im selben Takt pulsiert
+        return {"back": is_holding(to, pid), "time": time.time()}
+
     # ---------- Push und Ankunft ----------
     @app.put("/api/subscription")
     def subscribe(body: SubscriptionIn, me: Me):
@@ -632,6 +725,10 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
         db.run("INSERT OR IGNORE INTO arrival VALUES(?,?)", row[0], now() + ARRIVAL_DELAY)
         hub.notify([row[0]])
         return {"ok": True, "text": "Willkommen zuhause! Erinnerung kommt in 15 Minuten."}
+
+    @app.get("/")
+    def index():
+        return HTMLResponse(page)
 
     app.mount("/", StaticFiles(directory=STATIC, html=True))
     return app

@@ -1,5 +1,6 @@
 import { AVATAR_COUNT, COLORS, avatar, calm, face, icon, mix, spring, svg } from "./art.js";
 import { burst, comet, forget, grow, hop, jolt, ring, say, scene, skin, watch } from "./alive.js";
+import { createHold } from "./hold.js";
 
 // Gleiche Texte wie in app/main.py
 const SCALES = {
@@ -12,7 +13,9 @@ const REACTIONS = {
   unterwegs: ["Bin unterwegs", "Unterwegs"], snack: ["Ich bring Snack", "Snack"],
   umarmung: ["Umarmung für dich", "Umarmung"], anruf: ["Ich ruf dich an", "Anruf"],
 };
-const STALE = 12 * 3600;
+const STALE = 12 * 3600, ORANGE = 3;
+const WISH_IDEAS = { H: "ein Käsebrot", A: "10 Minuten allein", L: "eine Umarmung", T: "20 Minuten Ruhe" };
+const VERSION = document.querySelector("meta[name=version]").content;
 
 const app = document.getElementById("app");
 const ua = navigator.userAgent;
@@ -102,6 +105,7 @@ function ago(at) {
   if (d.toDateString() === y.toDateString()) return "von gestern";
   return `vom ${d.toLocaleDateString("de-DE", { day: "numeric", month: "long" })}`;
 }
+const fresh = state => Object.fromEntries(Object.entries(state).filter(([, s]) => !isStale(s.at)));
 const newest = state => Math.max(0, ...Object.values(state).map(s => s.at));
 
 // ---------- Codes und Links ----------
@@ -327,7 +331,9 @@ class Slider {
     this.charge = h("div", { class: "charge" });
     this.track = h("div", { class: "track unset", role: "slider", tabindex: "0", "aria-label": `${name}?`, "aria-valuemin": "0", "aria-valuemax": "4" },
       h("div", { class: "fields" }, COLORS.map((c, i) => h("div", { class: "field", style: `background:${c}` }, watch(face(i))))), this.charge, this.lens);
-    this.el = h("div", { class: "tray" }, h("div", { class: "strip" }, h("b", {}, `${name}?`), this.phrase), this.track);
+    this.wish = h("span");
+    this.tip = h("button", { type: "button", class: "tip", hidden: true, onclick: () => openWishes(key) }, icon("tipp"), this.wish);
+    this.el = h("div", { class: "tray" }, h("div", { class: "strip" }, h("b", {}, `${name}?`), this.phrase), this.track, this.tip);
     this.spring = spring(0, (x, v) => {
       this.lens.style.transform = `translateX(${x * 100}%)`;
       // Tempo dehnt den Zeiger und lässt das Gesicht nachhängen
@@ -400,6 +406,7 @@ class Slider {
   /** Einrasten: Funken in der Farbe der Stufe, ganz oben bebt die Leiste. */
   land(v) {
     lastLens = this.lens;
+    hop(ui.minePic.firstChild);
     const r = this.track.getBoundingClientRect(), x = r.left + r.width * (v + 0.5) / 5, y = r.top + r.height * 0.6, top = v === 4;
     ring(x, y, COLORS[v], top ? 130 : 46, 30);
     burst(x, y, [COLORS[v], "#fff0d9"], top ? 30 : 12, top ? 460 : 240);
@@ -464,11 +471,14 @@ class Tile {
     this.flood = h("div", { class: "flood" }, this.skin?.el);
     this.phrase = h("div", { class: "phrase" });
     this.old = h("div", { class: "old" });
+    this.wish = h("div", { class: "wish" });
     const poke = e => { const r = this.el.getBoundingClientRect(); this.skin?.touch(e.clientX - r.left, e.clientY - r.top); };
-    this.el = h("div", { class: "tile empty", onpointerdown: poke }, this.flood, this.face, h("div", { class: "scale" }, name), h("div", {}, this.phrase, this.old));
+    this.el = h("div", { class: "tile empty", onpointerdown: poke }, this.flood, this.face, h("div", { class: "scale" }, name), h("div", {}, this.phrase, this.old, this.wish));
     this.spring = spring(1, x => this.face.set(x));
   }
-  update(s) {
+  update(s, wish) {
+    this.wish.textContent = wish ? `Hilft: ${wish}` : "";
+    this.el.classList.toggle("wished", !!wish);
     this.el.classList.toggle("empty", !s);
     this.el.classList.toggle("stale", !!s && isStale(s.at));
     this.el.classList.toggle("hot", s?.v === 4 && !isStale(s.at));
@@ -508,7 +518,7 @@ const cells = values => h("div", { class: "cells" }, Object.keys(SCALES).map(k =
 class PersonView {
   constructor(id) {
     this.id = id; this.open = false;
-    this.name = h("h2"); this.when = h("div", { class: "when" }); this.pic = h("div", { style: "display:contents" });
+    this.name = h("h2"); this.when = h("div", { class: "when" }); this.pic = h("div", { class: "pic" });
     this.tiles = Object.fromEntries(Object.keys(SCALES).map(k => [k, new Tile(k)]));
     this.mini = h("div");
     this.full = h("div", {}, h("div", { class: "tiles" }, Object.values(this.tiles).map(t => t.el)),
@@ -523,11 +533,15 @@ class PersonView {
           }, b),
         }, icon(kind), label);
         return b;
-      })));
+      })),
+      hold.bind(h("button", { type: "button", class: "hold" }, icon("halten"), this.holdText = h("span")), () => this.person));
+    hold.bind(this.pic, () => this.person);
     this.el = h("section", { class: "person" });
   }
   update(p, small) {
+    this.person = p;
     this.name.textContent = p.name;
+    this.holdText.replaceChildren(h("b", {}, `${p.name} halten`), " Finger drauf lassen");
     this.el.setAttribute("aria-label", p.name);
     const at = newest(p.state);
     this.when.textContent = at ? ago(at) : "noch nichts eingetragen";
@@ -541,9 +555,11 @@ class PersonView {
         : h("div", { class: "who" }, inner);
       this.el.replaceChildren(this.head, this.mini, this.full);
     }
-    const changed = Object.keys(this.tiles).filter(k => this.tiles[k].update(p.state[k]));
+    const changed = Object.keys(this.tiles).filter(k => this.tiles[k].update(p.state[k], p.wishes[k]));
+    this.pic.firstChild.mood(fresh(p.state));
     if (changed.length) hop(this.pic.firstChild);
-    this.mini.replaceChildren(cells(p.state));
+    const wishes = Object.keys(SCALES).filter(k => p.wishes[k]);
+    this.mini.replaceChildren(cells(p.state), ...wishes.map(k => h("p", { class: "wishes" }, icon("tipp"), h("span", {}, h("b", {}, SCALES[k][0]), ` ${p.wishes[k]}`))));
     this.fold();
   }
   fold() {
@@ -555,13 +571,28 @@ class PersonView {
 
 // ---------- Hauptansicht ----------
 let data = null, ui = null;
+const hold = createHold({
+  send: (to, on) => api("PUT", "/hold", { to, on }),
+  me: () => data.me,
+  failed: e => toast(e.message),
+  buzz,
+  changed: ids => { // unten am Rand, damit man von überall zurückhalten kann
+    const p = data?.people[ids[0]], old = document.querySelector(".held");
+    if (p && old?.dataset.id === p.id) return;
+    old?.remove();
+    if (!p) return;
+    buzz([30, 80, 30]);
+    document.body.append(hold.bind(h("button", { type: "button", class: "held", "data-id": p.id, "aria-live": "polite" },
+      avatar(p.avatar), h("span", {}, h("b", {}, `${p.name} hält dich`), "Finger drauf und zurückhalten")), () => data.people[p.id] ?? p));
+  },
+});
 const views = new Map();
 
 function buildMain() {
   const sliders = Object.fromEntries(Object.keys(SCALES).map(k => [k, new Slider(k)]));
   ui = {
     sliders, tabs: h("nav", { class: "tabs", "aria-label": "Gruppen" }), got: h("div", { "aria-live": "polite" }),
-    people: h("div", { class: "people" }), note: h("div"), mineWhen: h("div", { class: "when" }),
+    people: h("div", { class: "people" }), note: h("div"), mineWhen: h("div", { class: "when" }), minePic: h("div", { class: "pic" }),
     still: btn("Stimmt noch", e => attempt(async () => {
       const values = Object.fromEntries(Object.entries(data.me.state).map(([k, s]) => [k, s.v]));
       await api("PUT", "/state", { values }); await refresh();
@@ -575,7 +606,7 @@ function buildMain() {
       round("connect", "Verbinden", () => openConnect()), round("settings", "Einstellungen", openSettings)),
     h("main", {}, ui.tabs, ui.got, ui.people, ui.note,
       h("section", { "aria-label": "Dein Stand" },
-        h("div", { class: "mine-head" }, h("div", { style: "margin-right:auto" }, h("h2", {}, "Und du?"), ui.mineWhen), ui.still, round("history", "Dein Verlauf", openHistory)),
+        h("div", { class: "mine-head" }, ui.minePic, h("div", { style: "margin-right:auto" }, h("h2", {}, "Und du?"), ui.mineWhen), ui.still, round("history", "Dein Verlauf", openHistory)),
         Object.values(sliders).map(s => s.el))));
 }
 
@@ -583,6 +614,13 @@ function renderMineHead() {
   const at = newest(data.me.state), old = Object.values(data.me.state).some(s => isStale(s.at));
   ui.mineWhen.textContent = at ? ago(at) : "Tipp oder zieh, wie es dir geht";
   ui.still.hidden = !old;
+  if (ui.minePic.dataset.i !== String(data.me.avatar)) { ui.minePic.dataset.i = data.me.avatar; ui.minePic.replaceChildren(avatar(data.me.avatar)); }
+  ui.minePic.firstChild.mood(fresh(data.me.state));
+  for (const k in ui.sliders) {
+    const { tip, wish } = ui.sliders[k], s = data.me.state[k], text = data.me.wishes[k];
+    tip.hidden = !s || s.v < ORANGE || isStale(s.at);
+    wish.textContent = text ? `Hilft dir: ${text}` : "Was würde dir helfen?";
+  }
 }
 
 function render() {
@@ -654,19 +692,38 @@ function refresh() {
       for (const k in dirty) d.me.state[k] = { v: dirty[k], at: d.now };
       const before = data && new Set(Object.keys(data.people));
       data = d;
+      if (updateApp()) return;
       render();
-      const fresh = before && Object.values(d.people).filter(p => !before.has(p.id));
-      if (fresh?.length) {
+      hold.sync(d.held_by);
+      const joined = before && Object.values(d.people).filter(p => !before.has(p.id));
+      if (joined?.length) {
         document.querySelector("dialog[data-connect]")?.close();
         buzz([30, 60, 30]);
-        const names = fresh.map(p => p.name).join(", ");
+        const names = joined.map(p => p.name).join(", ");
         toast(`Verbunden mit ${names}`);
-        scene("verbunden", d.me.avatar, fresh[0].avatar, "Verbunden", `mit ${names}`);
+        scene("verbunden", d.me.avatar, joined[0].avatar, "Verbunden", `mit ${names}`);
       }
     } while (again);
   })().finally(() => { refreshing = null; });
   return refreshing;
 }
+// ---------- Neue Version ----------
+let touched = 0, shown = Date.now();
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { touched = Date.now(); }, { passive: true });
+/** Lädt neu, wenn der Server eine neuere Oberfläche hat und gerade niemand etwas macht. */
+function updateApp() {
+  if (VERSION.startsWith("__") || data.version === VERSION) return false;
+  const back = Date.now() - shown < 5000 && touched < shown, idle = Date.now() - touched > 20_000;
+  if (!(back || idle) || hold.active || sending || Object.keys(dirty).length || document.querySelector("dialog, .scene")) return false;
+  try {
+    if (sessionStorage.getItem("version") === data.version) return false; // hat schon nicht geklappt, keine Schleife
+    sessionStorage.setItem("version", data.version);
+    sessionStorage.setItem("neu", "1");
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+
 const quietRefresh = () => refresh().catch(e => { if (e.status === 401) boot(); });
 
 // ---------- Verbinden ----------
@@ -708,6 +765,22 @@ function openConnect(prefill = "") {
   const d = sheet("Verbinden", ...(prefill ? [...enter, ...give] : [...give, ...enter]));
   d.dataset.connect = "1";
   attempt(() => create(current));
+}
+
+// ---------- Was hilft ----------
+function openWishes(focus) {
+  const inputs = Object.keys(SCALES).map(k => h("input", { class: "input", name: k, maxLength: 60, autocomplete: "off", placeholder: `Zum Beispiel ${WISH_IDEAS[k]}`, value: data.me.wishes[k] ?? "" }));
+  const submit = h("button", { class: "btn main wide" }, "Speichern");
+  const d = sheet("Was hilft dir?",
+    h("p", {}, "Die anderen sehen deinen Tipp nur, solange du bei Orange oder Rot stehst."),
+    h("form", { class: "wishform", onsubmit: e => {
+      e.preventDefault();
+      attempt(async () => {
+        await api("PATCH", "/settings", { wishes: Object.fromEntries(inputs.map(i => [i.name, i.value])) });
+        await refresh(); d.close(); toast("Gespeichert");
+      }, submit);
+    } }, inputs.map(i => h("label", { class: "field-label" }, `Wenn ich ${SCALES[i.name][0].toLowerCase()} bin`, i)), submit));
+  if (focus) inputs.find(i => i.name === focus).focus();
 }
 
 // ---------- Verlauf ----------
@@ -804,6 +877,7 @@ function openSettings() {
 
   const d = sheet("Einstellungen",
     h("h3", {}, "Du"), name, avatarPicker(data.me.avatar, i => save({ avatar: i })),
+    btn("Was hilft dir?", () => openWishes(), "wide", "tipp"),
     h("h3", {}, "Benachrichtigungen"), push,
     h("p", {}, "Wenn sich bei den anderen etwas ändert:"),
     h("div", { class: "chips", role: "radiogroup", "aria-label": "Wann benachrichtigen" }, level("all", "Immer"), level("orange", "Erst ab Orange"), level("none", "Nie")),
@@ -833,6 +907,7 @@ function listen() {
   if (events && events.readyState !== EventSource.CLOSED) return;
   events = new EventSource("/api/events");
   events.onmessage = quietRefresh;
+  events.addEventListener("hold", e => { const { from, on } = JSON.parse(e.data); if (data?.people[from]) hold.incoming(from, on); });
   events.onopen = quietRefresh; // nach Unterbrechung Verpasstes nachladen
 }
 
@@ -842,6 +917,7 @@ async function boot() {
     history.replaceState(null, "", "/");
     if (link.kind === "v") store.set("einladung", link.code);
   }
+  hold.finish(); hold.sync([]);
   data = ui = null; views.clear(); forget();
   try {
     await refresh();
@@ -854,6 +930,7 @@ async function boot() {
     return screen("error", h("h1", {}, "Keine Verbindung"), h("p", {}, e.message), btn("Nochmal versuchen", boot, "main wide"));
   }
   listen();
+  try { if (sessionStorage.getItem("neu")) { sessionStorage.removeItem("neu"); toast("Neue Version geladen"); } } catch { /* privat */ }
   navigator.clearAppBadge?.().catch(() => {});
   if (pushState() === "an") subscribe().catch(e => console.warn("Push-Abo nicht erneuert", e));
   const invited = store.get("einladung");
@@ -865,10 +942,11 @@ addEventListener("online", () => { if (data) { sendMine(); quietRefresh(); } });
 document.addEventListener("visibilitychange", () => {
   if (!data) return;
   if (document.hidden) { if (Object.keys(dirty).length) sendMine(); return; }
+  shown = Date.now();
   navigator.clearAppBadge?.().catch(() => {});
   listen(); quietRefresh();
 });
-setInterval(() => { if (data && !document.hidden) render(); }, 60_000); // "vor 5 Min." aktuell halten
+setInterval(() => { if (data && !document.hidden && !updateApp()) render(); }, 60_000); // "vor 5 Min." aktuell halten
 
 navigator.serviceWorker?.register("/sw.js").catch(e => console.warn("Service Worker", e));
 boot();

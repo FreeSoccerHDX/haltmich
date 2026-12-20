@@ -261,7 +261,7 @@ setInterval(() => {
 // ---------- Funken und Lichtspuren ----------
 let fx, pen, bits = [], fxLoop = 0, fxLast = 0;
 /** Über alles legen, auch über offene Dialoge. */
-function onTop(el) {
+export function onTop(el) {
   document.body.append(el);
   if (el.showPopover) { el.popover = "manual"; el.showPopover(); }
 }

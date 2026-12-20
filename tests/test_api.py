@@ -77,6 +77,63 @@ def test_connect_and_see_each_other(world):
     assert world.person("Cleo").post("/api/join", json={"code": code}).status_code == 404
 
 
+def test_wishes_show_only_when_needed(world):
+    a, b = world.person("Anna"), world.person("Ben")
+    world.connect(a, b)
+
+    def seen():
+        return b.get("/api/me").json()["people"][a.id]["wishes"]
+
+    assert a.patch("/api/settings", json={"wishes": {"H": " Käsebrot ", "T": "Ruhe"}}).status_code == 200
+    assert a.get("/api/me").json()["me"]["wishes"] == {"H": "Käsebrot", "T": "Ruhe"}
+    put(a, H=2, T=1)
+    assert seen() == {}
+    world.later(200)
+    world.sent.clear()
+    put(a, H=3)
+    assert seen() == {"H": "Käsebrot"}
+    world.later(21)
+    assert world.sent == [(b.id, "Anna", "Hungrig: Riesenhunger\nHilft: Käsebrot")]
+    world.clock[0] += 12 * 3600
+    assert seen() == {}
+    put(a, H=4)
+    a.patch("/api/settings", json={"wishes": {"H": ""}})
+    assert seen() == {}
+    assert a.patch("/api/settings", json={"wishes": {"H": "x" * 61}}).status_code == 422
+    assert a.patch("/api/settings", json={"wishes": {"X": "x"}}).status_code == 422
+
+
+def test_hold(world):
+    a, b, c = world.person("Anna"), world.person("Ben"), world.person("Cleo")
+    world.connect(a, b)
+
+    def hold(who, to, on=True):
+        return who.put("/api/hold", json={"to": to.id, "on": on})
+
+    assert hold(c, a).status_code == 404
+    assert hold(a, b).json()["back"] is False
+    assert b.get("/api/me").json()["held_by"] == [a.id]
+    assert world.sent == [(b.id, "Anna", "Hält dich gerade. Halt zurück!")]
+    assert hold(b, a).json()["back"] is True
+    assert hold(a, b).json()["back"] is True
+    hold(a, b, False)
+    assert b.get("/api/me").json()["held_by"] == []
+    hold(a, b)
+    assert len(world.sent) == 1  # nicht bei jedem Mal eine Nachricht
+    world.clock[0] += 11  # kein Lebenszeichen mehr
+    assert b.get("/api/me").json()["held_by"] == []
+    world.clock[0] += 600
+    b.patch("/api/settings", json={"push_private": True})
+    hold(a, b)
+    assert world.sent[-1] == (b.id, "Halt mich", "Anna denkt an dich")
+
+
+def test_page_knows_its_version(world):
+    a = world.person("Anna")
+    version = a.get("/api/me").json()["version"]
+    assert f'content="{version}"' in a.get("/").text
+
+
 def test_invite_expires(world):
     a, b = world.person("Anna"), world.person("Ben")
     code = a.post("/api/invite", json={}).json()["code"]

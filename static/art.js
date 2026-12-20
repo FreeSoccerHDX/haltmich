@@ -78,10 +78,39 @@ export function avatar(i) {
     const t = (s / 120) * Math.PI * 2, r = 43 - Math.abs(a) + a * Math.cos(n * t - (n % 2 ? Math.PI / 2 : 0));
     d += `${s ? "L" : "M"}${(50 + r * Math.cos(t)).toFixed(1)} ${(50 + r * Math.sin(t)).toFixed(1)}`;
   }
-  return svg("svg", { viewBox: "0 0 100 100", class: "avatar", "aria-hidden": "true" },
-    svg("path", { d: d + "Z", fill: color }),
-    svg("circle", { cx: 39, cy: 45, r: 5, fill: "#20262e" }), svg("circle", { cx: 61, cy: 45, r: 5, fill: "#20262e" }),
-    svg("path", { d: "M39 59Q50 69 61 59", fill: "none", stroke: "#20262e", "stroke-width": 5, "stroke-linecap": "round" }));
+  const ink = "#20262e", line = { fill: "none", stroke: ink, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" };
+  const mouth = svg("path", { ...line, class: "a-mouth", d: MOUTHS[""] });
+  const el = svg("svg", { viewBox: "0 0 100 100", class: "avatar", "aria-hidden": "true" },
+    svg("path", { class: "a-steam", ...line, stroke: "#fff0d9", d: "M14 22q-5-6 0-11t0-10M86 22q5-6 0-11t0-10" }),
+    svg("g", { class: "a-body" },
+      svg("path", { d: d + "Z", fill: color }),
+      svg("path", { class: "a-flush", d: d + "Z", fill: "#e2362f" }),
+      svg("path", { class: "a-brows", ...line, "stroke-width": 4.5, d: "M31 33l13 5M69 33l-13 5" }),
+      svg("path", { class: "a-sad", ...line, "stroke-width": 4, d: "M32 37l10-4M68 37l-10-4" }),
+      svg("g", { class: "a-eyes", fill: ink }, svg("circle", { cx: 39, cy: 45, r: 5 }), svg("circle", { cx: 61, cy: 45, r: 5 })),
+      mouth,
+      svg("path", { class: "a-tongue", fill: "#f58f86", d: "M44 71Q50 65 56 71Q54 76 50 76Q46 76 44 71Z" }),
+      svg("path", { class: "a-drop", fill: "#2f8fdc", d: "M70 50c4 5 5 7 5 9a5 5 0 0 1-10 0c0-2 1-4 5-9Z" })),
+    svg("path", { class: "a-sleep", ...line, stroke: "#fff0d9", "stroke-width": 4, d: "M74 24h10l-10 11h10" }));
+  el.mood = state => {
+    const m = moodOf(state);
+    if ((el.dataset.mood ?? "") === m.k && el.level === m.v) return;
+    el.dataset.mood = m.k; el.level = m.v;
+    el.style.setProperty("--m", (m.v - 1) / 3);
+    mouth.setAttribute("d", MOUTHS[m.k]);
+    mouth.setAttribute("fill", m.k === "H" || m.k === "T" ? ink : "none");
+  };
+  return el;
+}
+
+const MOUTHS = {
+  "": "M39 59Q50 69 61 59", H: "M41 66Q50 55 59 66Q58 76 50 76Q42 76 41 66Z", A: "M40 67Q50 58 60 67",
+  L: "M42 66Q50 60 58 66", T: "M44 65a6 7 0 1 0 12 0a6 7 0 1 0-12 0Z",
+};
+/** Was die Figur gerade am stärksten spürt, ab Stufe 2. Bei Gleichstand das Neueste. */
+function moodOf(state) {
+  const [k, s] = Object.entries(state).filter(([, s]) => s.v >= 2).sort((a, b) => b[1].v - a[1].v || b[1].at - a[1].at)[0] ?? ["", { v: 1 }];
+  return { k, v: s.v };
 }
 
 const ICONS = {
@@ -97,6 +126,8 @@ const ICONS = {
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0",
   plus: "M12 5v14M5 12h14",
   down: "M6 9l6 6 6-6",
+  halten: "M9 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM15 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z",
+  tipp: "M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0c-.6.5-.9 1.100-.9 2h-5.200c0-.900-.300-1.500-.900-2Z",
   check: "M5 12.5l4.5 4.5L19 7.5",
   unterwegs: "M12 21c-4-4.4-6.5-7.6-6.5-11a6.5 6.5 0 0 1 13 0c0 3.400-2.500 6.600-6.500 11ZM12 7.700a2.300 2.300 0 1 1 0 4.600 2.300 2.300 0 0 1 0-4.600Z",
   snack: "M12 7c-2-1.500-7-1.200-7 5 0 4.500 3 8.500 5 8.500.900 0 1.200-.500 2-.500s1.100.500 2 .500c2 0 5-4 5-8.500 0-6.200-5-6.500-7-5ZM12 7c0-2 1-3.500 3-4",

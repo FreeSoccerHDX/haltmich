@@ -23,6 +23,8 @@ und „Force SSL“. Push funktioniert nur über HTTPS.
 
 Update: `git pull && docker compose up -d --build`
 
+Offene Apps merken die neue Version und laden sich beim nächsten Zurückkehren selbst neu.
+
 ### Sichern
 
 Alles liegt im Volume `data`: `haltmich.db` und `vapid.pem`. Geht `vapid.pem` verloren, müssen alle die App einmal
@@ -35,6 +37,8 @@ Alles liegt im Volume `data`: `haltmich.db` und `vapid.pem`. Geht `vapid.pem` ve
 - **Verbinden:** QR-Code oder 8-stelliger Code, 10 Minuten gültig, einmal nutzbar. Ohne gemeinsame Gruppe sieht niemand etwas.
 - **Push:** 20 Sekunden nach der letzten Änderung, eine Nachricht pro Runde. Einstellbar: immer, erst ab Orange, nie.
 - **Reaktionen:** Bin unterwegs, Ich bring Snack, Umarmung, Ich ruf dich an.
+- **Halten:** Finger auf der Figur der anderen Person lassen. Hält sie zurück, pulsiert es auf beiden Handys im selben Takt.
+- **Was hilft dir:** ein eigener Tipp pro Skala. Die anderen sehen ihn nur, solange man bei Orange oder Rot steht.
 - **Erinnerungen:** feste Uhrzeiten, dazu auf Wunsch 15 Minuten nach Ankunft zuhause. Die Ankunft meldet eine Automation
   auf dem Handy (Kurzbefehle oder MacroDroid), Anleitung steht in den Einstellungen.
 - **Verlauf:** sieht nur die Person selbst.
