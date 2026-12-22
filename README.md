@@ -2,8 +2,8 @@
 
 <img src="static/icons/icon-192.png" width="96" alt="">
 
-Zeig deinen Liebsten, was du gerade brauchst: **H**ungrig, **Ä**rgerlich, **E**insam (lonely), **M**üde (tired).
-Vier Schieber, fünf Stufen. Wer mit dir verbunden ist, sieht deinen Stand sofort und bekommt eine Push-Nachricht.
+Zeig deinen Liebsten, was du gerade brauchst: **H**ungrig, **Ä**rgerlich, **E**insam (lonely), **M**üde (tired), dazu **G**estresst.
+Fünf Schieber, fünf Stufen. Wer mit dir verbunden ist, sieht deinen Stand sofort und bekommt eine Push-Nachricht.
 
 Läuft als Web-App auf dem Home-Bildschirm von iPhone (ab iOS 16.4) und Android, ohne App Store.
 
@@ -36,7 +36,7 @@ Alles liegt im Volume `data`: `haltmich.db` und `vapid.pem`. Geht `vapid.pem` ve
   der QR-Code unter Einstellungen, „Handy wechseln“. Server speichert von Codes und Anmeldungen nur Prüfsummen.
 - **Verbinden:** QR-Code oder 8-stelliger Code, 10 Minuten gültig, einmal nutzbar. Ohne gemeinsame Gruppe sieht niemand etwas.
 - **Push:** 20 Sekunden nach der letzten Änderung, eine Nachricht pro Runde. Einstellbar: immer, erst ab Orange, nie.
-- **Reaktionen:** Bin unterwegs, Ich bring Snack, Umarmung, Ich ruf dich an.
+- **Reaktionen:** Bin unterwegs, Ich bring Snack, Umarmung, Ich ruf dich an, Ich übernehm was.
 - **Halten:** Finger auf der Figur der anderen Person lassen. Hält sie zurück, pulsiert es auf beiden Handys im selben Takt.
 - **Was hilft dir:** ein eigener Tipp pro Skala. Die anderen sehen ihn nur, solange man bei Orange oder Rot steht.
 - **Erinnerungen:** feste Uhrzeiten, dazu auf Wunsch 15 Minuten nach Ankunft zuhause. Die Ankunft meldet eine Automation

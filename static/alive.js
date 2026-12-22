@@ -6,7 +6,7 @@ const OUT = "cubic-bezier(.16,1,.3,1)", IN = "cubic-bezier(.6,0,.9,.4)";
 const PALETTE = COLORS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255));
 
 // ---------- Kachelflächen ----------
-// H: Flüssigkeit, die leer läuft. A: Glut, die aufbricht. L: zwei Lichter, die sich verlieren. T: Energie, die ausgeht.
+// H: Flüssigkeit, die leer läuft. A: Glut, die aufbricht. L: zwei Lichter, die sich verlieren. T: Energie, die ausgeht. S: Fäden, die sich verheddern.
 // Es wird immer nur aufgehellt, damit die dunkle Schrift lesbar bleibt.
 const VERT = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
 const FRAG = `
@@ -76,11 +76,24 @@ vec3 tired(vec2 p, float l, vec3 c){
   }
   return c;
 }
+vec3 stressed(vec2 p, float l, vec3 c){
+  float mess = l / 4., m2 = mess * mess;
+  vec2 q = p + m2 * .16 * vec2(sin(p.y * 9. + phase * 1.3), sin(p.x * 7. - phase));
+  q += m2 * .1 * vec2(sin(q.y * 15. - phase * 1.7), cos(q.x * 13. + phase * 1.1));
+  q.y += m2 * m2 * .008 * sin(time * 38. + p.x * 20.);
+  for (float i = 0.; i < 6.; i++) {
+    float y = .5 + (i - 2.5) * .16 * (1. - mess * .3) + sin(q.x * (1.4 + i * mess * 1.1) + phase * .6 + i * (.35 + mess * 2.)) * mix(.035, .2, mess);
+    float d = abs(q.y - y);
+    c = mix(c, vec3(1), .5 * (1. - smoothstep(.002, .016, d)) + .1 * (1. - smoothstep(0., .07, d)));
+  }
+  return c;
+}
 vec3 skin(vec2 p, float l, vec3 c){
   if (kind < .5) return hunger(p, l, c);
   if (kind < 1.5) return anger(p, l, c);
   if (kind < 2.5) return lonely(p, l, c);
-  return tired(p, l, c);
+  if (kind < 3.5) return tired(p, l, c);
+  return stressed(p, l, c);
 }
 void main(){
   vec2 p = gl_FragCoord.xy / res.y;
@@ -152,7 +165,7 @@ function frame(now) {
   for (const s of seen) s.step(Math.min(dt / 1000, 0.1));
 }
 
-const SPEED = [[1, 1.1], [0.35, 1.5], [0.9, 0.5], [1.5, 0.16]]; // Tempo bei Stufe 0 und 4
+const SPEED = [[1, 1.1], [0.35, 1.5], [0.9, 0.5], [1.5, 0.16], [0.5, 2]]; // Tempo bei Stufe 0 und 4
 class Skin {
   constructor(kind) {
     this.kind = kind;
@@ -194,7 +207,8 @@ class Skin {
     if (sheet.width < w || sheet.height < h) { sheet.width = Math.max(w, sheet.width); sheet.height = Math.max(h, sheet.height); }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(U.res, w, h);
-    gl.uniform2f(U.focus, w / h * 0.78, 0.7);
+    const rem = h / this.el.clientHeight * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    gl.uniform2f(U.focus, (w - 2.85 * rem) / h, 1 - 2.75 * rem / h); // Mitte des Gesichts
     gl.uniform2fv(U.poke, this.poke);
     gl.uniform1f(U.kind, this.kind);
     gl.uniform1f(U.phase, this.phase);
@@ -209,7 +223,7 @@ class Skin {
     this.ctx.drawImage(sheet, 0, sheet.height - h, w, h, 0, 0, w, h);
   }
 }
-export const skin = key => ready() ? new Skin("HALT".indexOf(key)) : null;
+export const skin = key => ready() ? new Skin("HALTS".indexOf(key)) : null;
 addEventListener("resize", () => { for (const s of seen) { s.measure(); s.draw(); } });
 
 // ---------- Blicke ----------
@@ -408,6 +422,17 @@ const SCENES = {
       burst(x, y, ["#e96b68", "#83c987", "#fff0d9"], 24, 400, 800); ring(x, y, "#83c987", 120, 30);
       b.firstChild.animate([1, 1.3, 0.9, 1.14, 0.95, 1.06, 1].map(s => ({ transform: `scale(${s},${2 - s})` })), { duration: 720 });
     });
+  },
+  entlasten({ a, b, thing, later }) { // die Last wandert von b nach a
+    enterFrom(a, -1);
+    move(b, [{ transform: at(L + 9, 0.9, "scale(1.16,.78)") }, { transform: at(L, 0.9, "scale(1.16,.78)"), offset: 0.3 }, { transform: at(L - 0.2, 0.9, "scale(1.19,.75)"), offset: 0.42 },
+      { transform: at(L, 0.9, "scale(1.16,.78)"), offset: 0.54, easing: "ease-out" }, { transform: at(L, -1.6, "scale(.9,1.16)"), offset: 0.7, easing: "ease-in" },
+      { transform: at(L, 0.2, "scale(1.08,.94)"), offset: 0.86 }, { transform: at(L, 0, "scale(1,1)") }], { duration: 1700, easing: "linear" });
+    move(thing, [{ transform: at(L + 9, -3.6, "scale(1.25)") }, { transform: at(L, -3.6, "scale(1.25)"), offset: 0.3 }, { transform: at(L - 0.2, -3.4, "scale(1.25)"), offset: 0.42 },
+      { transform: at(L, -3.6, "scale(1.25)"), offset: 0.54, easing: "ease-out" }, { transform: at(0, -7.4, "rotate(-180deg) scale(1.1)"), offset: 0.7, easing: "ease-in" },
+      { transform: at(-L, -4.9, "rotate(-360deg) scale(1)"), offset: 0.88 }, { transform: at(-L, -5.1, "rotate(-360deg) scale(1)") }], { duration: 1700, easing: "linear" });
+    later(1490, () => { a.firstChild.animate([1, 0.84, 1.07, 1].map(s => ({ transform: `scale(${2 - s},${s})` })), { duration: 420 }); const [x, y] = centre(a); ring(x, y, "#f7b267", 90, 40); });
+    later(1250, () => { const [x, y] = centre(b); burst(x, y, ["#83c987", "#fff0d9", "#7cc4f0"], 22, 380, 200); ring(x, y, "#83c987", 110, 30); });
   },
   anruf({ a, b, thing, later }) {
     enterFrom(a, -1); enterFrom(b, 1);

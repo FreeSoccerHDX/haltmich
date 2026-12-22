@@ -103,6 +103,25 @@ def test_wishes_show_only_when_needed(world):
     assert a.patch("/api/settings", json={"wishes": {"X": "x"}}).status_code == 422
 
 
+def test_stress_and_its_reaction(world):
+    a, b = world.person("Anna"), world.person("Ben")
+    world.connect(a, b)
+    a.patch("/api/settings", json={"wishes": {"S": "Einkauf"}})
+    put(a, S=4)
+    world.later(21)
+    assert world.sent == [(b.id, "Anna", "Gestresst: Land unter!\nHilft: Einkauf")]
+    assert b.post("/api/reaction", json={"to": a.id, "kind": "entlasten"}).status_code == 200
+    assert world.sent[-1] == (a.id, "Ben", "Ich übernehm was")
+
+
+def test_texts_match_the_app():
+    js = (m.STATIC / "app.js").read_text("utf-8")
+    for key, (name, labels) in m.SCALES.items():
+        assert f'{key}: ["{name}", [' + ", ".join(f'"{x}"' for x in labels) + "]]" in js
+    for kind, text in m.REACTIONS.items():
+        assert f'{kind}: ["{text}"' in js
+
+
 def test_hold(world):
     a, b, c = world.person("Anna"), world.person("Ben"), world.person("Cleo")
     world.connect(a, b)

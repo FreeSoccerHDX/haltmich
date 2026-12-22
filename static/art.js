@@ -91,6 +91,7 @@ export function avatar(i) {
       mouth,
       svg("path", { class: "a-tongue", fill: "#f58f86", d: "M44 71Q50 65 56 71Q54 76 50 76Q46 76 44 71Z" }),
       svg("path", { class: "a-drop", fill: "#2f8fdc", d: "M70 50c4 5 5 7 5 9a5 5 0 0 1-10 0c0-2 1-4 5-9Z" })),
+    svg("path", { class: "a-sweat", fill: "#7cc4f0", d: "M10 34c-4 5-5 7-5 9a5 5 0 0 0 10 0c0-2-1-4-5-9ZM90 34c4 5 5 7 5 9a5 5 0 0 1-10 0c0-2 1-4 5-9Z" }),
     svg("path", { class: "a-sleep", ...line, stroke: "#fff0d9", "stroke-width": 4, d: "M74 24h10l-10 11h10" }));
   el.mood = state => {
     const m = moodOf(state);
@@ -106,6 +107,7 @@ export function avatar(i) {
 const MOUTHS = {
   "": "M39 59Q50 69 61 59", H: "M41 66Q50 55 59 66Q58 76 50 76Q42 76 41 66Z", A: "M40 67Q50 58 60 67",
   L: "M42 66Q50 60 58 66", T: "M44 65a6 7 0 1 0 12 0a6 7 0 1 0-12 0Z",
+  S: "M36 66l5.500-5 5.500 6 6-6 5.500 6 5.500-5",
 };
 /** Was die Figur gerade am stärksten spürt, ab Stufe 2. Bei Gleichstand das Neueste. */
 function moodOf(state) {
@@ -132,6 +134,7 @@ const ICONS = {
   unterwegs: "M12 21c-4-4.4-6.5-7.6-6.5-11a6.5 6.5 0 0 1 13 0c0 3.400-2.500 6.600-6.500 11ZM12 7.700a2.300 2.300 0 1 1 0 4.600 2.300 2.300 0 0 1 0-4.600Z",
   snack: "M12 7c-2-1.500-7-1.200-7 5 0 4.500 3 8.500 5 8.500.900 0 1.200-.500 2-.500s1.100.500 2 .500c2 0 5-4 5-8.500 0-6.200-5-6.500-7-5ZM12 7c0-2 1-3.500 3-4",
   umarmung: "M12 20C6 15.500 3.500 12.500 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 3.500-2.500 6.500-8.500 11Z",
+  entlasten: "M4 9.500 12 5l8 4.500v8L12 22l-8-4.500ZM4 9.500l8 4.500 8-4.500M12 14v8",
   anruf: "M5 4h4l1.500 4.500L8 10.200a12 12 0 0 0 5.800 5.800l1.700-2.500L20 15v4a1.500 1.500 0 0 1-1.600 1.500A15.500 15.500 0 0 1 3.500 5.600 1.500 1.500 0 0 1 5 4Z",
 };
 export const icon = name => svg("svg", {

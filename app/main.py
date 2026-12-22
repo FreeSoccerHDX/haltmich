@@ -32,9 +32,10 @@ SCALES = {
     "A": ("Ärgerlich", ["alles gut", "leicht genervt", "Wut im Bauch", "ziemlich sauer", "Vulkan-Modus!"]),
     "L": ("Einsam", ["gut verbunden", "kurz allein", "fühle mich allein", "sehr einsam", "Nähe dringend!"]),
     "T": ("Müde", ["fit wie ein Turnschuh", "etwas schlapp", "Akku halb leer", "Akku fast leer", "Bitte aufladen!"]),
+    "S": ("Gestresst", ["tiefenentspannt", "bisschen was los", "Kopf ist voll", "alles zu viel", "Land unter!"]),
 }
 REACTIONS = {"unterwegs": "Bin unterwegs", "snack": "Ich bring Snack",
-             "umarmung": "Umarmung für dich", "anruf": "Ich ruf dich an"}
+             "umarmung": "Umarmung für dich", "anruf": "Ich ruf dich an", "entlasten": "Ich übernehm was"}
 ORANGE = 3
 QUIET = 20            # Sekunden Ruhe, bevor die anderen benachrichtigt werden
 QUIET_MAX = 120       # spätestens dann geht die Nachricht raus
@@ -145,6 +146,7 @@ class Outbox(dict):
 
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=24)]
+Scale = Literal["H", "A", "L", "T", "S"]
 Level = Annotated[int, Field(strict=True, ge=0, le=4)]
 Wish = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
 HHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
@@ -161,7 +163,7 @@ class CodeIn(BaseModel):
 
 
 class StateIn(BaseModel):
-    values: dict[Literal["H", "A", "L", "T"], Level] = Field(min_length=1)
+    values: dict[Scale, Level] = Field(min_length=1)
 
 
 class InviteIn(BaseModel):
@@ -174,7 +176,7 @@ class GroupIn(BaseModel):
 
 class ReactionIn(BaseModel):
     to: str
-    kind: Literal["unterwegs", "snack", "umarmung", "anruf"]
+    kind: Literal["unterwegs", "snack", "umarmung", "anruf", "entlasten"]
 
 
 class HoldIn(BaseModel):
@@ -201,7 +203,7 @@ class SettingsIn(BaseModel):
     remind_times: list[HHMM] | None = Field(None, max_length=6)
     tz: str | None = Field(None, max_length=64)
     arrival: bool | None = None
-    wishes: dict[Literal["H", "A", "L", "T"], Wish] | None = None
+    wishes: dict[Scale, Wish] | None = None
 
 
 def create_app(data_dir: str | None = None, public_url: str | None = None, ticker: bool = True) -> FastAPI:
@@ -342,7 +344,7 @@ def create_app(data_dir: str | None = None, public_url: str | None = None, ticke
                 day = due_day(local, hhmm)
                 if day and mark_reminded(p["id"], day, hhmm):
                     pusher.send(p["id"], "Zeit für deinen Check-in",
-                                "Hungrig, ärgerlich, einsam, müde? Schieb kurz nach.", "reminder")
+                                "Hungrig, ärgerlich, einsam, müde, gestresst? Schieb kurz nach.", "reminder")
         db.run("DELETE FROM invite WHERE expires<=?", t)
         db.run("DELETE FROM transfer WHERE expires<=?", t)
         db.run("DELETE FROM reaction WHERE at<=?", t - 86400)

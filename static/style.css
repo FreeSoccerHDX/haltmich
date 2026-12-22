@@ -111,6 +111,7 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
   background: var(--tray); color: var(--ink);
   transition: filter .6s, opacity .6s;
 }
+.tile:nth-child(5) { grid-column: 1 / -1; min-height: 7.4rem; }
 .tile .flood { position: absolute; inset: 0; z-index: -1; }
 .tile .flood canvas { display: block; width: 100%; height: 100%; }
 .tile.empty .flood canvas { display: none; }
@@ -135,9 +136,12 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .tile .eyes { transform-origin: 50px 44px; animation: blink 6s infinite; }
 .tile:nth-child(2) .eyes { animation-delay: -2.1s; }
 .tile:nth-child(3) .eyes { animation-delay: -4.4s; }
+.tile:nth-child(5) .eyes { animation-delay: -3.2s; }
 @keyframes blink { 0%, 96%, 100% { transform: none; } 98% { transform: scaleY(.1); } }
 
-.react { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-top: .5rem; }
+.react { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; margin-top: .5rem; }
+.react button { grid-column: span 2; }
+.react button:nth-child(n + 4) { grid-column: span 3; }
 .react button {
   display: grid; justify-items: center; align-content: center; gap: .3rem; min-height: 4.4rem; padding: .5rem .2rem;
   border-radius: 1.2rem; background: var(--tray); font-size: .9rem; line-height: 1.1; font-weight: 600;
@@ -164,12 +168,14 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .person.small .who[aria-expanded=true] > .icon { rotate: 180deg; }
 .person.small .hold { background: var(--tray-high); }
 .person.small .react button { background: var(--tray-high); }
-.cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; margin-top: .6rem; }
+.cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; margin-top: .6rem; }
 .cell { position: relative; display: grid; place-items: center; height: 3rem; border-radius: .8rem; background: var(--tray-high); color: var(--ink); }
-.cell .face { width: 2.2rem; translate: .2rem; }
+.cell .face { width: min(2rem, 56%); translate: .4rem .1rem; }
 .cell::before { content: attr(data-k); position: absolute; top: .2rem; left: .45rem; font-size: .8rem; font-weight: 800; line-height: 1; }
 .cell.empty { color: var(--soft); }
 .cell.stale { filter: saturate(.3); opacity: .55; }
+
+@media (max-width: 359px) { .tile .face { width: 3.3rem; } }
 
 /* ---------- Eigene Schieber ---------- */
 .mine-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .8rem; }
@@ -330,7 +336,7 @@ details summary { cursor: pointer; min-height: 2.75rem; display: flex; align-ite
 .list li:first-child { border-top: 0; }
 .list li > div { flex: 1; min-width: 0; }
 .list small { display: block; color: var(--soft); font-size: .9rem; }
-.past .cells { margin-top: .35rem; max-width: 17rem; }
+.past .cells { margin-top: .35rem; max-width: 20rem; }
 .past .cell { height: 2.5rem; }
 .past .cell .face { width: 1.8rem; translate: .25rem; }
 
@@ -343,11 +349,11 @@ details summary { cursor: pointer; min-height: 2.75rem; display: flex; align-ite
 
 /* ---------- Figuren mit Stimmung ---------- */
 .avatar { overflow: visible; }
-.avatar :is(.a-steam, .a-brows, .a-sad, .a-tongue, .a-drop, .a-sleep) { display: none; }
+.avatar :is(.a-steam, .a-brows, .a-sad, .a-tongue, .a-drop, .a-sleep, .a-sweat) { display: none; }
 .a-flush { opacity: 0; transition: opacity .8s; }
 .a-body, .a-eyes, .a-mouth { transform-origin: 50px 50px; }
 .a-eyes { transform-origin: 50px 45px; transition: transform .4s var(--out); }
-[data-mood=H] :is(.a-tongue, .a-sad, .a-drop), [data-mood=A] :is(.a-steam, .a-brows), [data-mood=L] :is(.a-sad, .a-drop), [data-mood=T] .a-sleep { display: inline; }
+[data-mood=H] :is(.a-tongue, .a-sad, .a-drop), [data-mood=A] :is(.a-steam, .a-brows), [data-mood=L] :is(.a-sad, .a-drop), [data-mood=T] .a-sleep, [data-mood=S] :is(.a-sad, .a-sweat) { display: inline; }
 [data-mood=H] .a-body { animation: rumble 3.2s infinite; }
 [data-mood=H] .a-mouth, [data-mood=H] .a-tongue { transform-origin: 50px 60px; animation: chew 1.6s ease-in-out infinite; }
 [data-mood=A] .a-flush { opacity: calc(.25 + .6 * var(--m)); }
@@ -360,6 +366,11 @@ details summary { cursor: pointer; min-height: 2.75rem; display: flex; align-ite
 [data-mood=T] .a-mouth { transform-origin: 50px 65px; animation: yawn 4.6s ease-in-out infinite; }
 [data-mood=T] .a-sleep { animation: sleep 2.6s ease-out infinite; }
 [data-mood=H] .a-drop { translate: -12px 19px; transform-origin: 70px 50px; animation: drop 2.6s ease-in infinite; } /* Wasser im Mund */
+[data-mood=S] .a-body { animation: seethe .22s linear infinite; }
+[data-mood=S] .a-eyes { animation: whirl .9s linear infinite; }
+[data-mood=S] .a-sweat { transform-origin: 50px 45px; animation: sweat 1.1s ease-out infinite; }
+@keyframes whirl { 0%, 100% { transform: translate(4px, 0); } 25% { transform: translate(0, 4px); } 50% { transform: translate(-4px, 0); } 75% { transform: translate(0, -4px); } }
+@keyframes sweat { from { opacity: 1; transform: scale(.75); } to { opacity: 0; transform: scale(1.18) translateY(-8px); } }
 @keyframes rumble { 0%, 70%, 100% { transform: none; } 74%, 82%, 90% { transform: translateX(-1.5px) scale(1.03, .97); } 78%, 86%, 94% { transform: translateX(1.5px) scale(.98, 1.02); } }
 @keyframes chew { 50% { transform: scaleY(.55); } }
 @keyframes seethe { 25% { transform: translateX(calc(-1.6px * var(--m))); } 75% { transform: translateX(calc(1.6px * var(--m))); } }
@@ -408,10 +419,12 @@ body:has(.held) #app { padding-bottom: calc(env(safe-area-inset-bottom) + 7.5rem
 :is(.enter, .unfold) :is(.tile, .react button):nth-child(2) { animation-delay: .06s; }
 :is(.enter, .unfold) :is(.tile, .react button):nth-child(3) { animation-delay: .12s; }
 :is(.enter, .unfold) :is(.tile, .react button):nth-child(4) { animation-delay: .18s; }
+:is(.enter, .unfold) :is(.tile, .react button):nth-child(5) { animation-delay: .24s; }
 .enter .tray { animation-delay: .22s; }
 .enter .tray ~ .tray { animation-delay: .28s; }
 .enter .tray ~ .tray ~ .tray { animation-delay: .34s; }
 .enter .tray ~ .tray ~ .tray ~ .tray { animation-delay: .4s; }
+.enter .tray ~ .tray ~ .tray ~ .tray ~ .tray { animation-delay: .46s; }
 .logo { animation: pop .8s var(--out); }
 .avatars label:has(:checked) .avatar { animation: pop .5s var(--out); }
 .cam::after {

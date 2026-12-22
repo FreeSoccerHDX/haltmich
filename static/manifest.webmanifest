@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Halt mich",
   "short_name": "Halt mich",
-  "description": "Zeig, was du gerade brauchst: hungrig, ärgerlich, einsam, müde.",
+  "description": "Zeig, was du gerade brauchst: hungrig, ärgerlich, einsam, müde, gestresst.",
   "lang": "de",
   "start_url": "/",
   "scope": "/",

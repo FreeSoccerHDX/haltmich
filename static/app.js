@@ -8,13 +8,15 @@ const SCALES = {
   A: ["Ärgerlich", ["alles gut", "leicht genervt", "Wut im Bauch", "ziemlich sauer", "Vulkan-Modus!"]],
   L: ["Einsam", ["gut verbunden", "kurz allein", "fühle mich allein", "sehr einsam", "Nähe dringend!"]],
   T: ["Müde", ["fit wie ein Turnschuh", "etwas schlapp", "Akku halb leer", "Akku fast leer", "Bitte aufladen!"]],
+  S: ["Gestresst", ["tiefenentspannt", "bisschen was los", "Kopf ist voll", "alles zu viel", "Land unter!"]],
 };
 const REACTIONS = {
   unterwegs: ["Bin unterwegs", "Unterwegs"], snack: ["Ich bring Snack", "Snack"],
   umarmung: ["Umarmung für dich", "Umarmung"], anruf: ["Ich ruf dich an", "Anruf"],
+  entlasten: ["Ich übernehm was", "Übernehm ich"],
 };
 const STALE = 12 * 3600, ORANGE = 3;
-const WISH_IDEAS = { H: "ein Käsebrot", A: "10 Minuten allein", L: "eine Umarmung", T: "20 Minuten Ruhe" };
+const WISH_IDEAS = { H: "ein Käsebrot", A: "10 Minuten allein", L: "eine Umarmung", T: "20 Minuten Ruhe", S: "nimm mir den Einkauf ab" };
 const VERSION = document.querySelector("meta[name=version]").content;
 
 const app = document.getElementById("app");
